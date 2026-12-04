@@ -1,6 +1,15 @@
 import { fetchJson, postJson } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult, CrossModuleResult } from '@/data/types'
+import type {
+  ActionResult,
+  EntryRow,
+  ImportResult,
+  OverviewResult,
+  PageResult,
+  CrossModuleResult,
+  ReconcileView,
+  WriteOffResult,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -96,8 +105,34 @@ export async function traceEntryChain(
 
 /** 全链路完整性校验：检查所有三条业务链路的跨模块引用是否都有效 */
 export async function checkChains(): Promise<{
-  [variety: string]: { entries: number; errors: string[]; status: string }
   _summary: { total_chains: number; total_errors: number; all_valid: boolean }
+  [variety: string]:
+    | { entries: number; errors: string[]; status: string }
+    | { total_chains: number; total_errors: number; all_valid: boolean }
 }> {
   return await fetchJson('/api/chains/check')
+}
+
+/** 导入仪器测量文件，生成检验导入回执（业务校验失败时后端返回 200 + ok=false） */
+export async function importInspectionFile(payload: Record<string, unknown>): Promise<ImportResult> {
+  return await postJson<ImportResult>('/api/inspection_receipt/import', payload)
+}
+
+/** 仓储待收货核验视图：加工件范围、待补项目、补测归属与采用值 */
+export async function getWarehouseReconcile(id: number): Promise<ReconcileView> {
+  return await fetchJson<ReconcileView>(`/api/warehouse/${id}/reconcile`)
+}
+
+/** 登记入库核销检验导入回执并固化采用快照 */
+export async function writeOffWarehouse(
+  id: number,
+  body: { strict?: boolean; operator?: string } = {},
+): Promise<WriteOffResult> {
+  return await postJson<WriteOffResult>(`/api/warehouse/${id}/reconcile`, body)
+}
+
+/** 查询检验测量值台账 */
+export async function listMeasurements(params: Record<string, string> = {}): Promise<PageResult> {
+  const query = new URLSearchParams(params).toString()
+  return await fetchJson<PageResult>(`/api/inspection_receipt/ledger${query ? `?${query}` : ''}`)
 }

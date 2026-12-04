@@ -12,6 +12,7 @@ from app.services.growth import GrowthService
 from app.services.harvest import HarvestService
 from app.services.processing import ProcessingService
 from app.services.quality_test import QualityTestService
+from app.services.inspection_receipt import InspectionReceiptService, MeasurementLedgerService
 from app.services.warehouse import WarehouseService
 from app.services.trace_code import TraceCodeService
 from app.services.certification import CertificationService
@@ -32,6 +33,14 @@ SERVICES: dict[str, BaseModuleService] = {
     "harvest": HarvestService(),
     "processing": ProcessingService(),
     "quality_test": QualityTestService(),
+    "inspection_receipt": InspectionReceiptService(),
+    "qc_measurement": MeasurementLedgerService(),
+    # 模块 key 别名：兼容不同入口对“检验导入回执”的命名
+    "inspection_import": InspectionReceiptService(),
+    "qc_import_receipt": InspectionReceiptService(),
+    "inspection_import_receipt": InspectionReceiptService(),
+    "qc_import": InspectionReceiptService(),
+    "inspection": InspectionReceiptService(),
     "warehouse": WarehouseService(),
     "trace_code": TraceCodeService(),
     "certification": CertificationService(),

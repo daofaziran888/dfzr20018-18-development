@@ -23,13 +23,22 @@ _CROSS_REFS: dict[str, dict[str, str]] = {
     "harvest": {"关联地块": "plot", "种源编号": "seed_source"},
     "processing": {"关联采收批次": "harvest"},
     "quality_test": {"关联采收批次": "harvest", "关联加工批次": "processing"},
-    "warehouse": {"关联检测报告": "quality_test"},
+    "warehouse": {"关联检测报告": "quality_test", "关联加工批次": "processing"},
+    "inspection_receipt": {"关联检测报告": "quality_test", "关联仓储记录": "warehouse"},
     "trace_code": {"关联仓储批次": "warehouse", "关联检测报告": "quality_test"},
     "purchase": {"关联仓储批次": "warehouse"},
     "shipment": {"关联订单": "purchase", "关联仓储批次": "warehouse"},
     "return_order": {"关联发运单": "shipment", "关联订单": "purchase"},
     "annual_output": {"关联采收批次": "harvest", "关联地块": "plot"},
 }
+
+
+class TxSession:
+    """一次跨模块写事务的会话：持有同一连接与各模块的记录快照。"""
+
+    def __init__(self, db: sqlite3.Connection, records: dict[str, list[dict[str, Any]]]):
+        self.db = db
+        self.records = records
 
 
 class Store:
@@ -54,16 +63,29 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        with self.transaction(module) as session:
+            yield session.records[module]
+
+    @contextmanager
+    def transaction(self, *modules: str):
+        """跨模块原子写事务：同一 sqlite 连接内加载并回写多个模块的 JSON 记录。
+
+        新模块 key 若在 modules 表中尚不存在，回写时以 UPSERT 建出行，
+        因此新增领域模块无需手工迁移数据库。
+        """
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            records = {name: self.read(db, name) for name in modules}
+            session = TxSession(db, records)
+            token = self.active.set(session)
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield session
+                for name, module_records in records.items():
+                    db.execute(
+                        "INSERT INTO modules(name, records) VALUES (?, ?) "
+                        "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                        (name, json.dumps(module_records, ensure_ascii=False)),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -79,9 +101,10 @@ class Store:
 
     def rows(self, module):
         active = self.active.get()
-        if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+        if isinstance(active, TxSession):
+            if module in active.records:
+                return active.records[module]
+            return self.read(active.db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 

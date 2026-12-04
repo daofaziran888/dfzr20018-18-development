@@ -78,15 +78,6 @@ def export_entries(
     )
 
 
-@router.get("/{module}/{entry_id}", response_model=dict)
-def get_entry(module: str, entry_id: int) -> dict[str, Any]:
-    service = require_service(module)
-    entry = service.get_entry(entry_id)
-    if entry is None:
-        raise HTTPException(status_code=404, detail=f"{service.ENTITY} {entry_id} 不存在或已归档")
-    return entry
-
-
 @router.get("/cross/{source_module}/{source_id}/{target_module}")
 def cross_module_query(
     source_module: str,
@@ -150,6 +141,17 @@ def check_chains() -> dict[str, Any]:
     返回每个品种的链路状态、缺失项和汇总信息。
     """
     return check_all_chains()
+
+
+@router.get("/{module}/{entry_id}", response_model=dict)
+def get_entry(module: str, entry_id: int) -> dict[str, Any]:
+    # 注意：该动态路由必须注册在 /chains/check、/refs/{module} 等两段式具体路径之后，
+    # 否则 "check" 这类非整数 entry_id 会先被本路由捕获并返回 422。
+    service = require_service(module)
+    entry = service.get_entry(entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"{service.ENTITY} {entry_id} 不存在或已归档")
+    return entry
 
 
 @router.post("/{module}", response_model=ActionResult)
